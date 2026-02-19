@@ -1,0 +1,140 @@
+import torch
+from transformers import AutoModelForImageTextToText, AutoProcessor
+from PIL import Image
+import numpy as np
+import os
+
+class QwenAgent():
+    def __init__(
+            self,
+            model_name = "Qwen/Qwen3-VL-8B-Instruct",
+            device="cuda:1"
+    ):
+        self.device = torch.device(device)
+        self.model = AutoModelForImageTextToText.from_pretrained(model_name, dtype="auto").to(self.device)
+        self.processor = AutoProcessor.from_pretrained(model_name)
+        self.model.eval()
+
+    @torch.no_grad()
+    def caption_image(self, dataset, anchor_idx, save_dir):
+        captions = []
+        for i in range(len(anchor_idx)):
+            images = load_images(dataset, anchor_idx[i], save_dir, i)
+            messages = [
+                {
+                    "role": "user",
+                    "content": (
+                            [{"type": "image", "image": img} for img in images] + [
+                        {
+                            "type": "text",
+                            "text": (
+                                "These images all belong to the same visual category.\n"
+                                "Ignore individual differences and focus only on what they have in common.\n"
+                                "Describe the shared object or concept in one concise sentence."
+                            )
+                        }
+                    ]
+                    ),
+                }
+            ]
+
+            inputs = self.processor.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt",
+            ).to(self.model.device)
+
+            # Inference: Generation of the output
+            generated_ids = self.model.generate(**inputs, max_new_tokens=64)
+            generated_ids_trimmed = [
+                out_ids[len(in_ids):] for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
+            ]
+            output_text = self.processor.batch_decode(
+                generated_ids_trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False
+            )
+            captions += output_text
+
+        with open(os.path.join(save_dir, 'anchor_caption.txt'), 'w') as f:
+            for cap in captions:
+                f.write(cap + "\n")
+        return captions
+
+
+    @torch.no_grad()
+    def match_query_to_anchors(self, dataset, query_idx, anchor_captions: list, max_new_tokens=2,):
+        """
+        Query image → choose best anchor caption
+        Returns: selected index
+        """
+        options = "\n".join(
+            [f"{i}. {cap}" for i, cap in enumerate(anchor_captions)]
+        )
+
+        prompt = (
+            "You are given an image and several candidate descriptions.\n"
+            "Each description corresponds to a visual category.\n"
+            "If none of the descriptions match the image, return -1.\n"
+            "Otherwise, return the index of the best matching description.\n\n"
+            f"{options}\n\n"
+            "Which description best matches the image?\n"
+            "Answer with a single integer only."
+        )
+
+        pesudo_labels = []
+        for i in query_idx:
+            img = load_images(dataset, i, None, None)
+            messages = [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "image": img[0]},
+                        {"type": "text", "text": prompt},
+                    ],
+                }
+            ]
+
+            inputs = self.processor.apply_chat_template(
+                messages,
+                tokenize=True,
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt",
+            ).to(self.model.device)
+
+            generated_ids = self.model.generate(
+                **inputs,
+                max_new_tokens=max_new_tokens,
+            )
+
+            generated_ids_trimmed = [
+                out_ids[len(in_ids):] for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
+            ]
+            output_text = self.processor.batch_decode(
+                generated_ids_trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False
+            )
+
+            pesudo_labels.append(int(output_text[0]))
+        return torch.tensor(pesudo_labels)
+
+
+
+def load_images(dataset, indices, save_dir, anc):
+    if isinstance(indices, list):
+        images = [dataset.get_image(idx) for idx in indices]
+    else:
+        images = [dataset.get_image(indices)]
+
+    if isinstance(images[0], Image.Image):
+        images = [img.convert("RGB") for img in images]
+    else:
+        images = [Image.fromarray(img) if isinstance(img, np.ndarray) else img for img in images]
+    # 保存每张图片
+    if save_dir:
+        for i, img in enumerate(images):
+            # 构造保存路径，文件名用 index 或其他信息命名
+            save_path = os.path.join(save_dir, f"anchor{anc}")
+            os.makedirs(save_path, exist_ok=True)
+            img.save(os.path.join(save_path, f"{i}.png"))
+    return images
