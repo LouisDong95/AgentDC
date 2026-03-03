@@ -71,7 +71,7 @@ def get_model(p, pretrain_path=None):
         from models.models import ContrastiveModel
         model = ContrastiveModel(backbone, **p['model_kwargs'])
 
-    elif p['setup'] in ['scan', 'selflabel']:
+    elif p['setup'] in ['scan', 'selflabel', 'agent']:
         from models.models import ClusteringModel
         if p['setup'] == 'selflabel':
             assert(p['num_heads'] == 1)
@@ -93,6 +93,19 @@ def get_model(p, pretrain_path=None):
                 'contrastive_head.weight', 'contrastive_head.bias'})
 
         elif p['setup'] == 'selflabel': # Weights are supposed to be transfered from scan
+            # We only continue with the best head (pop all heads first, then copy back the best head)
+            model_state = state['model']
+            all_heads = [k for k in model_state.keys() if 'cluster_head' in k]
+            best_head_weight = model_state['cluster_head.%d.weight' %(state['head'])]
+            best_head_bias = model_state['cluster_head.%d.bias' %(state['head'])]
+            for k in all_heads:
+                model_state.pop(k)
+
+            model_state['cluster_head.0.weight'] = best_head_weight
+            model_state['cluster_head.0.bias'] = best_head_bias
+            missing = model.load_state_dict(model_state, strict=False)
+
+        elif p['setup'] == 'agent': # Weights are supposed to be transfered from scan
             # We only continue with the best head (pop all heads first, then copy back the best head)
             model_state = state['model']
             all_heads = [k for k in model_state.keys() if 'cluster_head' in k]

@@ -151,11 +151,11 @@ def agent_train(train_loader, model, criterion, optimizer, epoch, query_matrix, 
         feat_s = features[B:]
 
         # cross_loss = criterion.CrossEntropy(feat_s, labels, mask)
-        cross_loss = torch.tensor(0.).cuda()
         supcon_loss = criterion.SupConLoss(feat_w, feat_s, labels, mask)
+        # procon_loss = (criterion.ProConLoss(feat_w, prototypes, labels, mask) + criterion.ProConLoss(feat_s, prototypes, labels, mask))/2
+        cross_loss = torch.tensor(0.).cuda()
         # supcon_loss = torch.tensor(0.).cuda()
-        procon_loss = (criterion.ProConLoss(feat_w, prototypes, labels, mask) + criterion.ProConLoss(feat_s, prototypes, labels, mask))/2
-        # procon_loss = torch.tensor(0.).cuda()
+        procon_loss = torch.tensor(0.).cuda()
 
         loss = cross_loss + supcon_loss + procon_loss
         losses.update(loss.item())

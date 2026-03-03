@@ -96,11 +96,3 @@ def confusion_matrix(predictions, gt, class_names, output_file=None):
     else:
         plt.savefig(output_file, dpi=300, bbox_inches='tight')
     plt.close()
-
-
-def cal_entropy(probs, threshold=0.3, eps=1e-8, normalize=True):
-    entropy = -torch.sum(probs * torch.log(probs + eps), dim=1)
-    if normalize:
-        entropy = entropy / torch.log(torch.tensor(probs.size(1), device=probs.device))
-    idx = entropy > threshold
-    return entropy, idx

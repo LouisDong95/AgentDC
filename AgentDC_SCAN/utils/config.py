@@ -34,18 +34,20 @@ def create_config(config_file_env, config_file_exp):
 
     # If we perform clustering or self-labeling step we need additional paths.
     # We also include a run identifier to support multiple runs w/ same hyperparams.
-    if cfg['setup'] in ['scan', 'selflabel']:
+    if cfg['setup'] in ['scan', 'selflabel', 'agent']:
         base_dir = os.path.join(root_dir, cfg['train_db_name'])
         scan_dir = os.path.join(base_dir, 'scan')
         selflabel_dir = os.path.join(base_dir, 'selflabel') 
+        agent_dir = os.path.join(base_dir, 'agent')
         mkdir_if_missing(base_dir)
         mkdir_if_missing(scan_dir)
         mkdir_if_missing(selflabel_dir)
+        mkdir_if_missing(agent_dir)
         cfg['scan_dir'] = scan_dir
         cfg['scan_checkpoint'] = os.path.join(scan_dir, 'checkpoint.pth.tar')
         cfg['scan_model'] = os.path.join(scan_dir, 'model.pth.tar')
         cfg['selflabel_dir'] = selflabel_dir
         cfg['selflabel_checkpoint'] = os.path.join(selflabel_dir, 'checkpoint.pth.tar')
         cfg['selflabel_model'] = os.path.join(selflabel_dir, 'model.pth.tar')
-
+        cfg['agent_dir'] = agent_dir
     return cfg 
