@@ -6,6 +6,7 @@ import os
 import yaml
 from easydict import EasyDict
 from utils.utils import mkdir_if_missing
+from utils.mypath import MyPath
 
 def create_config(config_file_env, config_file_exp):
     # Config for environment path
@@ -20,6 +21,8 @@ def create_config(config_file_env, config_file_exp):
     # Copy
     for k, v in config.items():
         cfg[k] = v
+
+    cfg['root_dir'] = root_dir
 
     # Set paths for pretext task (These directories are needed in every stage)
     base_dir = os.path.join(root_dir, cfg['train_db_name'])

@@ -1,14 +1,14 @@
 
 project: "cdc"
 name: "cdc"
-method: "agent"
+method: "cdcv2"
 method_kwargs:
   per_class_selected_num: 50
   super_cluster_num: 150
   w_en: 1.0
 pretext:
-  enable: False
-  dir: ./trained_models/mocov2plus/1aojbpyy
+  enable: True
+  dir: pretrain
   ckpt: mocov2plus-imagenet10-2-1aojbpyy-ep=999.ckpt
 backbone:
   name: "resnet34"

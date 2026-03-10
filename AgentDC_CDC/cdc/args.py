@@ -41,7 +41,7 @@ def parse_cfg(config_file_env, config_file_exp):
     mkdir_if_missing(base_dir)
 
     if cfg['pretext']['enable']:
-        pretext_dir = cfg['pretext']['dir']
+        pretext_dir = os.path.join(base_dir, cfg['pretext']['dir'])
         cfg['pretext_dir'] = pretext_dir
         cfg['pretext_model'] = os.path.join(pretext_dir, cfg['pretext']['ckpt'])
     if cfg['method'] == 'cdcv2':
@@ -171,7 +171,7 @@ def get_model(cfg):
     if cfg['pretext']['enable']:
         state = torch.load(cfg['pretext_model'], map_location='cpu')
         if cfg['method'] == 'cdcv2':
-            model.load_state_dict(state['state_dict'], strict=False)
+            model.load_state_dict(state['state_dict'])
         else:
             raise NotImplementedError
     elif cfg['pretext']['enable'] and not os.path.exists(cfg['pretext_model']):

@@ -1,0 +1,15 @@
+n02085936 Maltese dog, Maltese terrier, Maltese
+n02091467 Norwegian elkhound, elkhound
+n02101388 Brittany spaniel
+n02105056 groenendael
+n02107142 Doberman, Doberman pinscher
+n02086646 Blenheim spaniel
+n02097130 giant schnauzer
+n02101556 clumber, clumber spaniel
+n02105412 kelpie
+n02110958 pug, pug-dog
+n02088238 basset, basset hound
+n02099601 golden retriever
+n02102177 Welsh springer spaniel
+n02105855 Shetland sheepdog, Shetland sheep dog, Shetland
+n02112137 chow, chow chow

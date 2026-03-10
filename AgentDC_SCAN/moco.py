@@ -62,8 +62,8 @@ def main():
     
     # Load the official MoCoV2 checkpoint
     print(colored('Downloading moco v2 checkpoint', 'blue'))
-    os.system('wget -L https://dl.fbaipublicfiles.com/moco/moco_checkpoints/moco_v2_800ep/moco_v2_800ep_pretrain.pth.tar')
-    moco_state = torch.load('moco_v2_800ep_pretrain.pth.tar', map_location='cpu')
+    # os.system('wget -L https://dl.fbaipublicfiles.com/moco/moco_checkpoints/moco_v2_800ep/moco_v2_800ep_pretrain.pth.tar')
+    moco_state = torch.load(p['root_dir'] +'/moco_v2_800ep_pretrain.pth.tar', map_location='cpu')
 
     
     # Transfer moco weights
@@ -85,21 +85,21 @@ def main():
             raise ValueError('Unexpected key {}'.format(k)) 
 
     model.load_state_dict(new_state_dict)
-    os.system('rm -rf moco_v2_800ep_pretrain.pth.tar')
+    # os.system('rm -rf moco_v2_800ep_pretrain.pth.tar')
    
  
     # Save final model
     print(colored('Save pretext model', 'blue'))
     torch.save(model.module.state_dict(), p['pretext_model'])
     model.module.contrastive_head = torch.nn.Identity() # In this case, we mine the neighbors before the MLP. 
-
+    exit()
     
     # Mine the topk nearest neighbors (Train)
     # These will be used for training with the SCAN-Loss.
     topk = 50
     print(colored('Mine the nearest neighbors (Train)(Top-%d)' %(topk), 'blue'))
     transforms = get_val_transformations(p)
-    train_dataset = get_train_dataset(p, transforms) 
+    train_dataset = get_train_dataset(p, transforms)
     fill_memory_bank(train_dataloader, model, memory_bank_train)
     indices, acc = memory_bank_train.mine_nearest_neighbors(topk)
     print('Accuracy of top-%d nearest neighbors on train set is %.2f' %(topk, 100*acc))

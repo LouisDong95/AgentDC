@@ -14,12 +14,12 @@ from glob import glob
 
 class ImageNet(datasets.ImageFolder):
     def __init__(self, root=MyPath.db_root_dir('imagenet'), split='train', transform=None):
-        super(ImageNet, self).__init__(root=os.path.join(root, 'ILSVRC2012_img_%s' %(split)),
+        super(ImageNet, self).__init__(root=os.path.join(root, 'ImageNet/%s' %(split)),
                                          transform=None)
-        self.transform = transform 
+        self.transform = transform
         self.split = split
         self.resize = tf.Resize(256)
-    
+
     def __len__(self):
         return len(self.imgs)
 
@@ -41,16 +41,16 @@ class ImageNet(datasets.ImageFolder):
         path, target = self.imgs[index]
         with open(path, 'rb') as f:
             img = Image.open(f).convert('RGB')
-        img = self.resize(img) 
+        img = self.resize(img)
         return img
 
 
 class ImageNetSubset(data.Dataset):
-    def __init__(self, subset_file, root=MyPath.db_root_dir('imagenet'), split='train', 
+    def __init__(self, subset_file, root=MyPath.db_root_dir('imagenet'), split='train',
                     transform=None):
         super(ImageNetSubset, self).__init__()
 
-        self.root = os.path.join(root, 'ILSVRC2012_img_%s' %(split))
+        self.root = os.path.join(root, 'ImageNet/%s' %(split))
         self.transform = transform
         self.split = split
 

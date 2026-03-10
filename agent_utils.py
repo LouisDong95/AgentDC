@@ -1,12 +1,14 @@
+import os
 import torch
 import torch.nn.functional as F
 import numpy as np
 from scipy.optimize import linear_sum_assignment
+from PIL import Image
 
 
 def select_center_anchors(features, prob, topk=10):
     N, K = prob.shape
-    conf, pred = prob.max(dim=1)
+    _, pred = prob.max(dim=1)
 
     anchors = []
 
@@ -26,8 +28,8 @@ def select_center_anchors(features, prob, topk=10):
 
     return anchors
 
-def get_idx(predictions, features, train_dataset, qure_percentage):
-    _, query_matrix = cal_entropy(predictions['probabilities'], qure_percentage)
+def get_idx(predictions, features, base_dataset, train_dataset, cfg, save=False):
+    query_matrix, query_show = cal_entropy(predictions['probabilities'], cfg['qury_percentage'])
     query_pre = predictions['predictions'][query_matrix]
 
     mapping_labels = matching(predictions['targets'], predictions['predictions']).detach().cpu()
@@ -36,6 +38,10 @@ def get_idx(predictions, features, train_dataset, qure_percentage):
 
     anchor_idx = select_center_anchors(features, predictions['probabilities'])
 
+    if save:
+        save_images(base_dataset, query_show.tolist(), cfg['agent_dir'])
+        for i in range(len(anchor_idx)):
+            save_images(base_dataset, anchor_idx[i], cfg['agent_dir'], i)
     return query_matrix, query_pre, query_target, anchor_idx
 
 
@@ -84,9 +90,10 @@ def cal_entropy(probs, top_percent=0.1, eps=1e-8):
     num = entropy.size(0)
     k = max(1, int(num * top_percent))  # 确保至少选取一个
     _, indices = torch.topk(entropy, k)
+    _, indices_show = torch.topk(entropy, 100)
     idx = torch.zeros_like(entropy, dtype=torch.bool)
     idx[indices] = True
-    return entropy, idx
+    return idx, indices_show
 
 
 def matching(preds, labels):
@@ -122,3 +129,44 @@ def _hungarian_match(flat_preds, flat_targets, preds_k, targets_k):
         res.append((out_c, gt_c))
 
     return res
+
+
+def save_images(dataset, indices, save_dir, anc=None):
+    # 获取图片数据
+    if isinstance(indices, list):
+        images = [dataset.get_image(idx) for idx in indices]
+    else:
+        images = [dataset.get_image(indices)]
+
+    # 统一转换为 PIL Image 对象
+    pil_images = []
+    for img in images:
+        if isinstance(img, np.ndarray):
+            # 针对你之前的报错，这里强制转换类型和检查维度
+            if img.dtype != np.uint8:
+                img = (img * 255).astype(np.uint8) if img.max() <= 1.01 else img.astype(np.uint8)
+            # 如果是 (C, H, W) 则转为 (H, W, C)
+            if img.shape[0] == 3:
+                img = img.transpose(1, 2, 0)
+            img_obj = Image.fromarray(img)
+        elif isinstance(img, Image.Image):
+            img_obj = img.convert("RGB")
+        else:
+            img_obj = img
+
+        # --- 核心修改：统一缩放到 224x224 ---
+        img_obj = img_obj.resize((224, 224), Image.LANCZOS)
+        pil_images.append(img_obj)
+
+    # 保存逻辑
+    if anc is not None:
+        save_path = os.path.join(save_dir, f"anchor{anc}")
+    else:
+        save_path = os.path.join(save_dir, "query")
+
+    os.makedirs(save_path, exist_ok=True)
+
+    for i, img in enumerate(pil_images):
+        img.save(os.path.join(save_path, f"{i}.png"))
+
+    return pil_images

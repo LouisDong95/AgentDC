@@ -26,7 +26,7 @@ from cdc.backbones.models import CaliMLP
 current_dir = os.path.dirname(os.path.abspath(__file__))
 parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
-from agent_utils import get_idx, cal_prototypes
+from agent_utils import get_idx, statistics, cal_prototypes
 from agent_loss import AgentLoss
 from agent_qwen import QwenAgent
 
@@ -38,7 +38,8 @@ FLAGS.add_argument("--qury_percentage", type=float, default=0.2)
 def main():
     args = FLAGS.parse_args()
     cfg = parse_cfg(args.config_env, args.config_exp)
-    print(cfg)
+    cfg['qury_percentage'] = args.qury_percentage
+
     # Data
     print('Get dataset and dataloaders')
     strong_transformations = get_strong_transformations(cfg)
@@ -75,14 +76,14 @@ def main():
     optimizer = get_optimizer(cfg, model)
     print(optimizer)
 
-    # Checkpoint
-    if os.path.exists(cfg['cdc_best_model']):
-        print('Restart from checkpoint {}'.format(cfg['cdc_best_model']))
-        checkpoint = torch.load(cfg['cdc_best_model'], map_location='cpu')
-        model.load_state_dict(checkpoint['model'], strict=False)
-        cali_mlp.load_state_dict(checkpoint['cali_mlp'])
-    else:
-        print('No checkpoint file at {}'.format(cfg['cdc_best_model']))
+    # # Checkpoint
+    # if os.path.exists(cfg['cdc_best_model']):
+    #     print('Restart from checkpoint {}'.format(cfg['cdc_best_model']))
+    #     checkpoint = torch.load(cfg['cdc_best_model'], map_location='cpu')
+    #     model.load_state_dict(checkpoint['model'], strict=False)
+    #     cali_mlp.load_state_dict(checkpoint['cali_mlp'])
+    # else:
+    #     print('No checkpoint file at {}'.format(cfg['cdc_best_model']))
     start_epoch = 0
 
     # Evaluate
@@ -95,7 +96,7 @@ def main():
 
     # Step 1: get anchors & query_samples
     predictions, features = get_predictions(cfg, base_dataloader, model, True)
-    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features, train_dataset, args.qury_percentage)
+    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features, base_dataset, train_dataset, cfg, True)
     query_idx = torch.where(query_matrix)[0].tolist()
     print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
 
@@ -105,8 +106,10 @@ def main():
     if os.path.exists(caption_path):
         with open(caption_path, "r", encoding="utf-8") as f:
             anchor_captions = [line.strip() for line in f if line.strip()]
+        print("Anchor_captions already exists！！！")
     else:
         anchor_captions = agent.caption_image(base_dataset, anchor_idx, cfg['agent_dir'])
+        print("Anchor_captions generated successfully！！！")
 
     # pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
     # targets = torch.tensor(train_dataset.dataset.targets)
@@ -114,7 +117,6 @@ def main():
     # train_dataset.dataset.targets = targets.tolist()
     # query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
 
-    exit()
 
     # Main loop
     print('Starting main loop', 'blue')

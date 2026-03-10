@@ -1,8 +1,8 @@
+import os
 import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 from PIL import Image
 import numpy as np
-import os
 
 class QwenAgent():
     def __init__(
@@ -19,7 +19,7 @@ class QwenAgent():
     def caption_image(self, dataset, anchor_idx, save_dir):
         captions = []
         for i in range(len(anchor_idx)):
-            images = load_images(dataset, anchor_idx[i], save_dir, i)
+            images = load_images(dataset, anchor_idx[i])
             messages = [
                 {
                     "role": "user",
@@ -84,7 +84,7 @@ class QwenAgent():
 
         pesudo_labels = []
         for i in query_idx:
-            img = load_images(dataset, i, None, None)
+            img = load_images(dataset, i)
             messages = [
                 {
                     "role": "user",
@@ -120,7 +120,7 @@ class QwenAgent():
 
 
 
-def load_images(dataset, indices, save_dir, anc):
+def load_images(dataset, indices):
     if isinstance(indices, list):
         images = [dataset.get_image(idx) for idx in indices]
     else:
@@ -130,11 +130,4 @@ def load_images(dataset, indices, save_dir, anc):
         images = [img.convert("RGB") for img in images]
     else:
         images = [Image.fromarray(img) if isinstance(img, np.ndarray) else img for img in images]
-    # 保存每张图片
-    if save_dir:
-        for i, img in enumerate(images):
-            # 构造保存路径，文件名用 index 或其他信息命名
-            save_path = os.path.join(save_dir, f"anchor{anc}")
-            os.makedirs(save_path, exist_ok=True)
-            img.save(os.path.join(save_path, f"{i}.png"))
     return images

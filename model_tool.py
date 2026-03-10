@@ -19,7 +19,20 @@ def fix_model_state_dict(checkpoint_path, save_path):
 
         # 替换回 checkpoint 字典
         checkpoint['model'] = new_state_dict
-        print("成功移除 'model' 中的 'module.' 前缀")
+        print("成功移除 'model' 中的 'module.' 前缀1")
+    else:
+        old_state_dict = checkpoint
+        new_state_dict = OrderedDict()
+
+        for k, v in old_state_dict.items():
+            # 如果键名以 'module.' 开头，则截取掉
+            name = k[7:] if k.startswith('module.') else k
+            new_state_dict[name] = v
+
+        # 替换回 checkpoint 字典
+        checkpoint['model'] = new_state_dict
+        print("成功移除 'model' 中的 'module.' 前缀2")
+
 
     # 3. 处理 cali_mlp (如果它当时也被 DataParallel 包裹过)
     if 'cali_mlp' in checkpoint:
@@ -37,7 +50,7 @@ def fix_model_state_dict(checkpoint_path, save_path):
 
 
 # --- 使用示例 ---
-old_path = "/mnt/sdb/dsh/RelatedWorks/CDC/results/imagenetdogs/cdc/best_model.pth.tar"  # 你的旧模型路径
+old_path = "/mnt/sdb/dsh/RelatedWorks/AgentDC/SPICE/results/cifar10/spice_self/self_model_cifar10.pth.tar"  # 你的旧模型路径
 new_path = old_path  # 修复后的路径
 
 fix_model_state_dict(old_path, new_path)

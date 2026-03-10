@@ -9,6 +9,7 @@ import torch
 import torchvision.transforms as transforms
 from data.augment import Augment, Cutout
 from utils.collate import collate_custom
+from torchvision.datasets import ImageFolder
 
  
 def get_criterion(p):
@@ -149,9 +150,9 @@ def get_train_dataset(p, transform, to_augmented_dataset=False,
         from data.imagenet import ImageNet
         dataset = ImageNet(split='train', transform=transform)
 
-    elif p['train_db_name'] in ['imagenet_50', 'imagenet_100', 'imagenet_200']:
+    elif p['train_db_name'] in ["imagenet_dogs", "imagenet_10", "imagenet_50"]:
         from data.imagenet import ImageNetSubset
-        subset_file = './data/imagenet_subsets/%s.txt' %(p['train_db_name'])
+        subset_file = './AgentDC_SCAN/data/imagenet_subsets/%s.txt' %(p['train_db_name'])
         dataset = ImageNetSubset(subset_file=subset_file, split='train', transform=transform)
 
     else:
@@ -169,6 +170,12 @@ def get_train_dataset(p, transform, to_augmented_dataset=False,
     
     return dataset
 
+class MyImageFolder(ImageFolder):
+    def get_image(self, index):
+        path, _ = self.samples[index]
+        img = self.loader(path)
+        img = np.array(img)
+        return img
 
 def get_val_dataset(p, transform=None, to_neighbors_dataset=False):
     # Base dataset
@@ -187,12 +194,12 @@ def get_val_dataset(p, transform=None, to_neighbors_dataset=False):
     elif p['val_db_name'] == 'imagenet':
         from data.imagenet import ImageNet
         dataset = ImageNet(split='val', transform=transform)
-    
-    elif p['val_db_name'] in ['imagenet_50', 'imagenet_100', 'imagenet_200']:
+
+    elif p['val_db_name'] in ["imagenet_dogs", "imagenet_10", "imagenet_50"]:
         from data.imagenet import ImageNetSubset
-        subset_file = './data/imagenet_subsets/%s.txt' %(p['val_db_name'])
+        subset_file = './AgentDC_SCAN/data/imagenet_subsets/%s.txt' %(p['val_db_name'])
         dataset = ImageNetSubset(subset_file=subset_file, split='val', transform=transform)
-    
+
     else:
         raise ValueError('Invalid validation dataset {}'.format(p['val_db_name']))
     

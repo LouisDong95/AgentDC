@@ -26,13 +26,14 @@ parser.add_argument('--config_env',
                     help='Config file for the environment')
 parser.add_argument('--config_exp',
                     help='Config file for the experiment')
-parser.add_argument("--qury_percentage", type=float, default=0.2)
+parser.add_argument("--qury_percentage", type=float, default=0.1)
 args = parser.parse_args()
 
 def main():
     # Retrieve config file
     p = create_config(args.config_env, args.config_exp)
     print(colored(p, 'red'))
+    p['qury_percentage'] = args.qury_percentage
 
     # Transforms
     strong_transforms = get_train_transformations(p)
@@ -70,14 +71,14 @@ def main():
     optimizer = get_optimizer(p, model)
     print(optimizer)
 
-    # # val bef agent train
-    # predictions = get_predictions(p, val_dataloader, model)
-    # clustering_stats = hungarian_evaluate(0, predictions, compute_confusion_matrix=False)
-    # print(f"Val bef agent train:{clustering_stats}")
+    # val bef agent train
+    predictions = get_predictions(p, val_dataloader, model)
+    clustering_stats = hungarian_evaluate(0, predictions, compute_confusion_matrix=False)
+    print(f"Val bef agent train:{clustering_stats}")
 
     # Step 1: get anchors & query_samples
     predictions, features = get_predictions(p, base_dataloader, model, True)
-    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features, train_dataset, args.qury_percentage)
+    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features, base_dataset, train_dataset, p, True)
     query_idx = torch.where(query_matrix)[0].tolist()
     print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
 
@@ -87,16 +88,18 @@ def main():
     if os.path.exists(caption_path):
         with open(caption_path, "r", encoding="utf-8") as f:
             anchor_captions = [line.strip() for line in f if line.strip()]
-        print("Anchor_captions already exists.")
+        print("Anchor_captions already exists！！！")
     else:
         anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
-        print("Anchor_captions was not found")
+        print("Anchor_captions generated successfully！！！")
+
 
     # pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
     # targets = torch.tensor(train_dataset.dataset.targets)
     # targets[query_matrix] = pseudo_labels
     # train_dataset.dataset.targets = targets.tolist()
     # query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
+
 
     print(colored('Starting main loop', 'blue'))
     for epoch in range(0, p['epochs']):
@@ -131,19 +134,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-#
-# 0.3   7639                          determines    correctly   ACC
-#               labels                                          91
-#               Qwen3-VL-2B-Instruct    5519        5333        85
-#               Qwen3-VL-4B-Instruct    6179        5970        87
-#               Qwen3-VL-8B-Instruct    7203        6723        90
-# 0.4   3822
-#               labels                                          89
-#               Qwen3-VL-2B-Instruct    2661        2570        86
-#               Qwen3-VL-4B-Instruct    3015        2898        88
-#               Qwen3-VL-8B-Instruct    3554        3296        89
-
-# 0.5
-#               labels                                          88
