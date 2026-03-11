@@ -11,6 +11,7 @@ from data.custom_dataset import NeighborsDataset
 from sklearn import metrics
 from scipy.optimize import linear_sum_assignment
 from losses.losses import entropy
+from sklearn.cluster import KMeans
 
 
 @torch.no_grad()
@@ -193,3 +194,20 @@ def matching(preds, labels):
         reordered_preds[preds == int(pred_i)] = int(target_i)
 
     return reordered_preds
+
+
+def kmeans(X, targets, cluster_num):
+    kmeans = KMeans(n_clusters=cluster_num, random_state=0, n_init="auto").fit(X)
+    predictions = kmeans.labels_
+    num_elems = targets.shape[0]
+
+    match = _hungarian_match(predictions, targets, preds_k=cluster_num, targets_k=cluster_num)
+    reordered_preds = np.zeros(num_elems, dtype=predictions.dtype)
+    for pred_i, target_i in match:
+        reordered_preds[predictions == int(pred_i)] = int(target_i)
+
+    # Gather performance metrics
+    acc = int((reordered_preds == targets).sum()) / float(num_elems)
+    nmi = metrics.normalized_mutual_info_score(targets, predictions)
+    ari = metrics.adjusted_rand_score(targets, predictions)
+    return {'ACC': acc, 'ARI': ari, 'NMI': nmi}

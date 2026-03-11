@@ -67,8 +67,8 @@ def statistics(query_matrix, query_target, query_pre, pseudo_labels):
     pseudo_mask[invalid_abs] = False
 
     print(f"The number of high entropy samples: {sum(query_matrix)}, Where the agent determines the number of samples: {num_valid}.  uncertain:{num_neg}.\n"
-          f"After removing uncertain samples, compared to the true labels, the original model correctly predicted number is {(query_pre[valid_mask] == query_target[valid_mask]).sum()}, "
-          f"while the agent correctly predicted number is {(pseudo_labels[valid_mask] == query_target[valid_mask]).sum()}.")
+          f"After removing uncertain samples, compared to the true labels, the original model correctly predicted number is {(query_pre[valid_mask] == query_target[valid_mask]).sum()/num_valid}, "
+          f"while the agent correctly predicted number is {(pseudo_labels[valid_mask] == query_target[valid_mask]).sum()/num_valid}.")
     return pseudo_mask
 
 

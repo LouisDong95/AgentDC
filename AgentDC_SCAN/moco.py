@@ -92,8 +92,7 @@ def main():
     print(colored('Save pretext model', 'blue'))
     torch.save(model.module.state_dict(), p['pretext_model'])
     model.module.contrastive_head = torch.nn.Identity() # In this case, we mine the neighbors before the MLP. 
-    exit()
-    
+
     # Mine the topk nearest neighbors (Train)
     # These will be used for training with the SCAN-Loss.
     topk = 50

@@ -2,3 +2,5 @@
 __pycache__
 AgentDC_SCAN/results
 AgentDC_CDC/results
+models/
+exp/

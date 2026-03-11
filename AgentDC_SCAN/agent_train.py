@@ -9,7 +9,7 @@ from utils.common_config import get_train_dataset, get_train_transformations,\
                                 get_train_dataloader, get_val_dataloader,\
                                 get_optimizer, get_model, adjust_learning_rate,\
                                 get_criterion
-from utils.evaluate_utils import get_predictions, hungarian_evaluate
+from utils.evaluate_utils import get_predictions, hungarian_evaluate, kmeans
 from utils.train_utils import agent_train
 from termcolor import colored
 
@@ -18,7 +18,7 @@ parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
 from agent_utils import get_idx, statistics, cal_prototypes
 from agent_loss import AgentLoss
-from agent_qwen import QwenAgent
+from agent_qwen import QwenAgent, QwenVLEmbedding
 
 # Parser
 parser = argparse.ArgumentParser(description='Self-labeling')
@@ -71,10 +71,17 @@ def main():
     optimizer = get_optimizer(p, model)
     print(optimizer)
 
-    # val bef agent train
-    predictions = get_predictions(p, val_dataloader, model)
-    clustering_stats = hungarian_evaluate(0, predictions, compute_confusion_matrix=False)
-    print(f"Val bef agent train:{clustering_stats}")
+    # # val bef agent train
+    # predictions = get_predictions(p, val_dataloader, model)
+    # clustering_stats = hungarian_evaluate(0, predictions, compute_confusion_matrix=False)
+    # print(f"Val bef agent train:{clustering_stats}")
+
+    # # VL-Embedding
+    # agent = QwenVLEmbedding()
+    # embedding, targets = agent.embedding(val_dataloader, val_dataset)
+    # clustering_stats = kmeans(embedding, targets, p['num_classes'])
+    # print(f"Val bef agent train:{clustering_stats}")
+
 
     # Step 1: get anchors & query_samples
     predictions, features = get_predictions(p, base_dataloader, model, True)
@@ -93,14 +100,14 @@ def main():
         anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
         print("Anchor_captions generated successfully！！！")
 
+    # Step 2: pseudo_label
+    pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
+    targets = torch.tensor(train_dataset.dataset.targets)
+    targets[query_matrix] = pseudo_labels
+    train_dataset.dataset.targets = targets.tolist()
+    query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
 
-    # pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
-    # targets = torch.tensor(train_dataset.dataset.targets)
-    # targets[query_matrix] = pseudo_labels
-    # train_dataset.dataset.targets = targets.tolist()
-    # query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
-
-
+    # Step3: fine-tuning DC model
     print(colored('Starting main loop', 'blue'))
     for epoch in range(0, p['epochs']):
         print(colored('Epoch %d/%d' % (epoch + 1, p['epochs']), 'yellow'))

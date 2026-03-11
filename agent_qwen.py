@@ -3,16 +3,17 @@ import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 from PIL import Image
 import numpy as np
+from qwen3_vl_embedding import Qwen3VLEmbedder
 
 class QwenAgent():
     def __init__(
             self,
-            model_name = "Qwen/Qwen3-VL-8B-Instruct",
+            model_path = "./models/Qwen3-VL-8B-Instruct",
             device="cuda:1"
     ):
         self.device = torch.device(device)
-        self.model = AutoModelForImageTextToText.from_pretrained(model_name, dtype="auto").to(self.device)
-        self.processor = AutoProcessor.from_pretrained(model_name)
+        self.model = AutoModelForImageTextToText.from_pretrained(pretrained_model_name_or_path=model_path, dtype="auto").to(self.device)
+        self.processor = AutoProcessor.from_pretrained(pretrained_model_name_or_path=model_path)
         self.model.eval()
 
     @torch.no_grad()
@@ -68,6 +69,7 @@ class QwenAgent():
         Query image → choose best anchor caption
         Returns: selected index
         """
+        print('In the process of querying edge samples...')
         options = "\n".join(
             [f"{i}. {cap}" for i, cap in enumerate(anchor_captions)]
         )
@@ -119,6 +121,30 @@ class QwenAgent():
         return torch.tensor(pesudo_labels)
 
 
+class QwenVLEmbedding():
+    def __init__(
+            self,
+            model_path = './models/Qwen3-VL-Embedding-8B',
+            device="cuda:1"
+    ):
+        self.device = torch.device(device)
+        self.model = Qwen3VLEmbedder(model_name_or_path=model_path, torch_dtype=torch.float16)
+
+    def embedding(self, data_loader, dataset):
+        features = []
+        targets = []
+        for i, batch in enumerate(data_loader):
+            idx = batch['meta']['index'].tolist()
+            images = load_images(dataset, idx)
+
+            queries = [{"image": img} for img in images]
+            embeddings = self.model.process(queries)
+            features.append(embeddings.cpu().numpy())
+            targets.append(batch['target'].cpu().numpy())
+        features = np.concatenate(features, axis=0)
+        targets = np.concatenate(targets, axis=0)
+
+        return features, targets
 
 def load_images(dataset, indices):
     if isinstance(indices, list):
