@@ -1,5 +1,5 @@
 # setup
-setup: selflabel
+setup: agent
 
 # Threshold
 confidence_threshold: 0.99
@@ -11,7 +11,7 @@ ema_alpha: 0.999
 # Loss
 criterion: confidence-cross-entropy
 criterion_kwargs:
-   apply_class_balancing: False
+   apply_class_balancing: True
 
 # Model
 backbone: resnet50
@@ -42,14 +42,14 @@ transformation_kwargs:
       std: [0.229, 0.224, 0.225]
 
 # Hyperparameters
+epochs: 10
 optimizer: sgd
 optimizer_kwargs:
    lr: 0.03
    weight_decay: 0.0
    nesterov: False
    momentum: 0.9
-epochs: 25
-batch_size: 512
+batch_size: 256
 num_workers: 16
 
 # Scheduler

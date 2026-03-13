@@ -3,16 +3,15 @@ import torch
 from transformers import AutoModelForImageTextToText, AutoProcessor
 from PIL import Image
 import numpy as np
+from tqdm import tqdm
 from qwen3_vl_embedding import Qwen3VLEmbedder
 
 class QwenAgent():
     def __init__(
             self,
             model_path = "./models/Qwen3-VL-8B-Instruct",
-            device="cuda:1"
     ):
-        self.device = torch.device(device)
-        self.model = AutoModelForImageTextToText.from_pretrained(pretrained_model_name_or_path=model_path, dtype="auto").to(self.device)
+        self.model = AutoModelForImageTextToText.from_pretrained(pretrained_model_name_or_path=model_path, dtype="auto",  device_map="auto")
         self.processor = AutoProcessor.from_pretrained(pretrained_model_name_or_path=model_path)
         self.model.eval()
 
@@ -60,6 +59,7 @@ class QwenAgent():
         with open(os.path.join(save_dir, 'anchor_caption.txt'), 'w') as f:
             for cap in captions:
                 f.write(cap + "\n")
+        print("Anchor_captions generated successfully！！！")
         return captions
 
 
@@ -85,7 +85,7 @@ class QwenAgent():
         )
 
         pesudo_labels = []
-        for i in query_idx:
+        for i in tqdm(query_idx):
             img = load_images(dataset, i)
             messages = [
                 {
@@ -118,7 +118,18 @@ class QwenAgent():
             )
 
             pesudo_labels.append(int(output_text[0]))
+        print("query match successfully！！！")
         return torch.tensor(pesudo_labels)
+
+    def release(self):
+        if hasattr(self, 'model'):
+            self.model.cpu()
+        del self.model
+        del self.processor
+        import gc
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
 
 
 class QwenVLEmbedding():

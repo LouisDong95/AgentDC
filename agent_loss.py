@@ -49,21 +49,7 @@ class AgentLoss(nn.Module):
         return loss
 
 
-    def SupConLoss(
-            self,
-            output_weak_feats,
-            output_strong_feats,
-            labels,
-            mask,
-            temperature=0.1,
-    ):
-        """
-        output_weak_feats: (B, D)
-        output_strong_feats: (B, D)
-        labels: (B,)
-        mask: (B,) bool, True for edge samples
-        """
-
+    def SupConLoss(self, output_weak_feats, output_strong_feats, labels, mask, temperature=0.1):
         device = output_weak_feats.device
 
         # 1. select edge samples
@@ -71,8 +57,8 @@ class AgentLoss(nn.Module):
         if idx.numel() < 2:
             return torch.tensor(0.0, device=device)
 
-        z_w = F.normalize(output_weak_feats[idx], dim=1)
-        z_s = F.normalize(output_strong_feats[idx], dim=1)
+        z_w = output_weak_feats[idx]
+        z_s = output_strong_feats[idx]
         y = labels[idx]
 
         # 2. concatenate views
@@ -86,9 +72,7 @@ class AgentLoss(nn.Module):
 
         # 3. similarity matrix
         sim = torch.matmul(z, z.T) / temperature
-        max_sim = torch.max(sim, dim=1, keepdim=True)[0]
-        sim = sim - max_sim.detach()
-        # sim = sim - torch.max(sim, dim=1, keepdim=True)[0]  # stability
+        sim = sim - torch.max(sim, dim=1, keepdim=True)[0]  # stability
 
         # 4. masks
         label_mask = torch.eq(y.view(-1, 1), y.view(1, -1)).float().to(device)
@@ -109,19 +93,9 @@ class AgentLoss(nn.Module):
         loss = -mean_log_prob_pos.mean()
         return loss
 
-    def ProConLoss(
-            self,
-            feats,
-            prototypes,
-            labels,
-            mask,
-            tau=0.1,
-    ):
+    def ProConLoss(self, feats, prototypes, labels, mask, tau=0.1):
         z = feats[mask]
         y = labels[mask]
-
-        z = F.normalize(z, dim=1)
-        prototypes = F.normalize(prototypes, dim=1).detach()
 
         sim = torch.matmul(z, prototypes.T) / tau
         loss = F.cross_entropy(sim, y)

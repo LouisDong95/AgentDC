@@ -163,35 +163,48 @@ def train_cali(cfg, train_dataloader, cali_mlp, model, optimizer_cali, optimizer
     # })
 
 def agent_train(train_loader, model, criterion, optimizer, epoch, query_matrix, prototypes):
-    losses = AverageMeter('Loss', ':.4e')
-    progress = ProgressMeter(len(train_loader), [losses],
+    total_losses = AverageMeter('Total Loss', ':.4e')
+    ce_losses = AverageMeter('CE Loss', ':.4e')
+    supcon_losses = AverageMeter('SupCon Loss', ':.4e')
+    procon_losses = AverageMeter('ProCon Loss', ':.4e')
+    progress = ProgressMeter(len(train_loader), [total_losses, ce_losses, supcon_losses, procon_losses],
                                 prefix="Epoch: [{}]".format(epoch))
     model.train()
     for i, batch in enumerate(train_loader):
         images_weak = batch['image'].cuda(non_blocking=True)
         images_strong = batch['image_augmented'].cuda(non_blocking=True)
         labels = batch['target'].cuda(non_blocking=True)
-        index = batch['index']
-        mask = query_matrix[index].cuda(non_blocking=True)
+        index = batch['meta']['index']
+        mask = query_matrix[index].cuda()
 
         images = torch.cat([images_weak, images_strong], dim=0)
         output = model(images, 'agent')
-
         features = output['features']
+        probs = output['output'][0]
         B = images_weak.size(0)
-
         feat_w = features[:B]
         feat_s = features[B:]
+        prob_w = probs[:B]
+        prob_s = probs[B:]
 
-        # cross_loss = criterion.CrossEntropy(feat_s, labels, mask)
+        loss = torch.tensor(0.).cuda()
+
+        # # CELoss
+        # ce_loss = criterion.CrossEntropy(prob_s, labels, mask)
+        # loss = loss + 0.1* ce_loss
+
+        # SupConLoss
         supcon_loss = criterion.SupConLoss(feat_w, feat_s, labels, mask)
-        # procon_loss = (criterion.ProConLoss(feat_w, prototypes, labels, mask) + criterion.ProConLoss(feat_s, prototypes, labels, mask))/2
-        cross_loss = torch.tensor(0.).cuda()
-        # supcon_loss = torch.tensor(0.).cuda()
-        procon_loss = torch.tensor(0.).cuda()
+        loss = loss + supcon_loss
 
-        loss = cross_loss + supcon_loss + procon_loss
-        losses.update(loss.item())
+        # # ProConLoss
+        # procon_loss = criterion.ProConLoss(feat_w, prototypes, labels, mask)
+        # loss = loss + procon_loss
+
+        total_losses.update(loss.item())
+        # ce_losses.update(ce_loss.item())
+        supcon_losses.update(supcon_loss.item())
+        # procon_losses.update(procon_loss.item())
 
         optimizer.zero_grad()
         loss.backward()

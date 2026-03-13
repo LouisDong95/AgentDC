@@ -1,13 +1,13 @@
 
 project: "cdc"
 name: "cdc"
-method: "cdcv2"
+method: "agent"
 method_kwargs:
   per_class_selected_num: 50
   super_cluster_num: 150
   w_en: 1.0
 pretext:
-  enable: True
+  enable: False
   dir: pretrain
   ckpt: mocov2plus-imagenet10-2-1aojbpyy-ep=999.ckpt
 backbone:
@@ -17,13 +17,13 @@ backbone:
   feat_dim: 512
 data:
   dataset: imagenet10
-  train_path: "../../Datasets/Images/ImageNet-10"
-  val_path: "../../Datasets/Images/ImageNet-10"
+  train_path: "../../Datasets/Images/ImageNet-10/train"
+  val_path: "../../Datasets/Images/ImageNet-10/val"
   num_workers: 8
-  split: 'train+test'
+  split: 'train'
 optimizer:
   name: "adam"
-  batch_size: 1000
+  batch_size: 256
   sub_batch_size: 125
   lr: 0.0001
   elr: 0.00005

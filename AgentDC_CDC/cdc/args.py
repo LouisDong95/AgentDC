@@ -135,17 +135,17 @@ def get_val_dataset(cfg, transform=None):
     if cfg['data']['dataset'] == 'cifar10':
         from cdc.data.cifar20_dataset import CIFAR10
         dataset = CIFAR10(cfg['data']['val_path'],
-                          train='train+test', transform=transform, download=True)
+                          train='test', transform=transform, download=True)
 
     elif cfg['data']['dataset'] == 'cifar20':
         from cdc.data.cifar20_dataset import CIFAR20
         dataset = CIFAR20(cfg['data']['val_path'],
-                          train='train+test', transform=transform, download=True)
+                          train='test', transform=transform, download=True)
 
     elif cfg['data']['dataset'] == 'stl10':
         from cdc.data.stl10_dataset import STL10
         dataset = STL10(cfg['data']['val_path'],
-                        split='train+test', transform=transform, download=True)
+                        split='test', transform=transform, download=True)
 
     elif cfg['data']['dataset'] in ["imagenet", "imagenet100", "tinyimagenet", "imagenetdogs", "imagenet10"]:
         from torchvision.datasets import ImageFolder

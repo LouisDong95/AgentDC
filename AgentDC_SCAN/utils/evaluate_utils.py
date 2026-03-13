@@ -157,7 +157,7 @@ def hungarian_evaluate(subhead_index, all_predictions, class_names=None,
         confusion_matrix(reordered_preds.cpu().numpy(), targets.cpu().numpy(), 
                             class_names, confusion_matrix_file)
 
-    return {'ACC': acc, 'ARI': ari, 'NMI': nmi, 'ACC Top-5': top5, 'hungarian_match': match}
+    return {'NMI': round(nmi*100,6), 'ACC': round(acc*100,6),'ARI': round(ari*100,6), 'ACC Top-5': top5, 'hungarian_match': match}
 
 
 @torch.no_grad()

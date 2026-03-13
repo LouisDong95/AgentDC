@@ -59,7 +59,7 @@ class ClusteringModel(nn.Module):
 
         elif forward_pass == 'agent':
             features = self.backbone(x)
-            out = {'features': self.contrastive_head(features), 'output': [cluster_head(features) for cluster_head in self.cluster_head]}
+            out = {'features': F.normalize(self.contrastive_head(features), dim=1), 'output': [cluster_head(features) for cluster_head in self.cluster_head]}
         
         else:
             raise ValueError('Invalid forward pass {}'.format(forward_pass))        

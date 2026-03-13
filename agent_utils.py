@@ -82,7 +82,7 @@ def cal_prototypes(model, dataset, anchor_idx):
         anc_feats = torch.mean(anc_feats, dim=0)
         prototypes.append(anc_feats)
     prototypes = torch.stack(prototypes, dim=0)  # (K, 128)
-    return prototypes
+    return prototypes.cuda().detach()
 
 
 def cal_entropy(probs, top_percent=0.1, eps=1e-8):
