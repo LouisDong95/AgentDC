@@ -20,7 +20,7 @@ data:
   train_path: "../../Datasets/Images"
   val_path: "../../Datasets/Images"
   num_workers: 8
-  split: 'train'
+  split: 'train+test'
 optimizer:
   name: "adam"
   batch_size: 1024

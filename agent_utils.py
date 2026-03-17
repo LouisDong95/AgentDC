@@ -46,9 +46,6 @@ def get_idx(predictions, features, base_dataset, train_dataset, cfg, save=False)
 
 
 def statistics(query_matrix, query_target, query_pre, pseudo_labels):
-    pseudo_labels = torch.tensor(pseudo_labels)
-    query_pre = torch.tensor(query_pre)
-    query_target = torch.tensor(query_target)
     num_neg = (pseudo_labels == -1).sum().item()
     valid_mask = pseudo_labels != -1
     num_valid = valid_mask.sum().item()
@@ -66,10 +63,12 @@ def statistics(query_matrix, query_target, query_pre, pseudo_labels):
     # 置 False
     pseudo_mask[invalid_abs] = False
 
+    query_bef = (query_pre[valid_mask] == query_target[valid_mask]).sum()/num_valid
+    query_aft = (pseudo_labels[valid_mask] == query_target[valid_mask]).sum()/num_valid
     print(f"The number of high entropy samples: {sum(query_matrix)}, Where the agent determines the number of samples: {num_valid}.  uncertain:{num_neg}.\n"
-          f"After removing uncertain samples, compared to the true labels, the original model correctly predicted number is {(query_pre[valid_mask] == query_target[valid_mask]).sum()/num_valid}, "
-          f"while the agent correctly predicted number is {(pseudo_labels[valid_mask] == query_target[valid_mask]).sum()/num_valid}.")
-    return pseudo_mask
+          f"After removing uncertain samples, compared to the true labels, the original model correctly predicted number is {query_bef}, "
+          f"while the agent correctly predicted number is {query_aft}.")
+    return pseudo_mask, {'query_bef': round(query_bef.item(),2), 'query_aft':round(query_aft.item(),2)}
 
 
 def cal_prototypes(model, dataset, anchor_idx):
@@ -90,6 +89,7 @@ def cal_entropy(probs, top_percent=0.1, eps=1e-8):
     num = entropy.size(0)
     k = max(1, int(num * top_percent))  # 确保至少选取一个
     _, indices = torch.topk(entropy, k)
+    _, indices_rel = torch.topk(-entropy, k)
     _, indices_show = torch.topk(entropy, 100)
     idx = torch.zeros_like(entropy, dtype=torch.bool)
     idx[indices] = True

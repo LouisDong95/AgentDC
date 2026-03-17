@@ -6,10 +6,11 @@ from easydict import EasyDict
 import errno
 import torch
 import torchvision.transforms as transforms
-from cdc.data.augment import Augment, Cutout
-from cdc.data.collate import collate_custom
+from .data.augment import Augment, Cutout
+from .data.collate import collate_custom
 from torchvision.datasets import ImageFolder
 import numpy as np
+import math
 
 
 def mkdir_if_missing(directory):
@@ -166,7 +167,7 @@ def get_val_dataloader(cfg, dataset):
             drop_last=False, shuffle=False)
 
 def get_model(cfg):
-    from cdc.backbones.models import ClusteringModel
+    from .backbones.models import ClusteringModel
     model = ClusteringModel(cfg)
     if cfg['pretext']['enable']:
         state = torch.load(cfg['pretext_model'], map_location='cpu')
@@ -178,14 +179,13 @@ def get_model(cfg):
         raise ValueError('Path with pre-trained weights does not exist {}'.format(cfg['pretext_model']))
     else:
         pass
-    model = model.cuda()
     return model
 
-def get_optimizer(cfg, model1):
-    params = filter(lambda p: p.requires_grad, model1.parameters())
+def get_optimizer(cfg, model):
     params = [
-        {'params': model1.backbone.parameters(), 'lr': cfg['optimizer']['lr']},
-        {'params': model1.cluster_head.parameters(), 'lr': cfg['optimizer']['lr']}
+        {'params': model.backbone.parameters(), 'lr': cfg['optimizer']['lr']},
+        {'params': model.cluster_head.parameters(), 'lr': cfg['optimizer']['lr']},
+        {'params': model.contrastive_head.parameters(), 'lr': 0.001},
     ]
     if cfg['optimizer']['name'] == 'sgd':
         optimizer = torch.optim.SGD(params, **cfg['optimizer']['kwargs'])

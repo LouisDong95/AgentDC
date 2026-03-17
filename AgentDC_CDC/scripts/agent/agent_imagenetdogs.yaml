@@ -28,6 +28,7 @@ optimizer:
   lr: 0.0001
   elr: 0.00005
   kwargs:
+    lr: 0.0001
     weight_decay: 0.000
 scheduler:
   name: constant

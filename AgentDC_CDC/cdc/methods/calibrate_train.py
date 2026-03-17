@@ -174,7 +174,7 @@ def agent_train(train_loader, model, criterion, optimizer, epoch, query_matrix, 
         images_weak = batch['image'].cuda(non_blocking=True)
         images_strong = batch['image_augmented'].cuda(non_blocking=True)
         labels = batch['target'].cuda(non_blocking=True)
-        index = batch['meta']['index']
+        index = batch['index']
         mask = query_matrix[index].cuda()
 
         images = torch.cat([images_weak, images_strong], dim=0)

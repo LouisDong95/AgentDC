@@ -21,7 +21,6 @@ from cdc.args import parse_cfg, get_model, get_strong_transformations,\
 from cdc.utils.evaluate_utils import get_predictions, \
     hungarian_evaluate
 from cdc.methods.calibrate_train import agent_train
-from cdc.backbones.models import CaliMLP
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 parent_dir = os.path.dirname(current_dir)
@@ -29,6 +28,7 @@ sys.path.append(parent_dir)
 from agent_utils import get_idx, statistics, cal_prototypes
 from agent_loss import AgentLoss
 from agent_qwen import QwenAgent
+from exp.tools import tsne_plot
 
 FLAGS = argparse.ArgumentParser(description='CDC Model')
 FLAGS.add_argument('--config_env', help='Location of path config file')
@@ -64,9 +64,6 @@ def main():
     print('Get model')
     model = get_model(p)
 
-    cali_mlp = CaliMLP(p)
-    cali_mlp = cali_mlp.cuda()
-
     # Get criterion
     criterion = AgentLoss(True)
     criterion.cuda()
@@ -81,10 +78,11 @@ def main():
         print('Restart from checkpoint {}'.format(p['cdc_best_model']))
         checkpoint = torch.load(p['cdc_best_model'], map_location='cpu')
         model.load_state_dict(checkpoint['model'], strict=False)
-        cali_mlp.load_state_dict(checkpoint['cali_mlp'])
     else:
         print('No checkpoint file at {}'.format(p['cdc_best_model']))
     start_epoch = 0
+    model = torch.nn.DataParallel(model)
+    model = model.cuda()
 
     # # Evaluate
     # predictions, features = get_predictions(p, val_dataloader, model, return_features=True)
@@ -94,10 +92,11 @@ def main():
     # print(clustering_stats)
 
     # Step 1: get anchors & query_samples
-    predictions, features = get_predictions(p, base_dataloader, model, True)
-    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features, base_dataset, train_dataset, p, False)
+    predictions, features_bef = get_predictions(p, base_dataloader, model, True)
+    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True)
     query_idx = torch.where(query_matrix)[0].tolist()
-    print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
+    # tsne_plot(features_bef, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
+    # print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
 
     # Step 2: pseudo_label from AgentDC
     qury_path = os.path.join(p['agent_dir'], f"pseudo_labels_{p['qury_percentage']}.npy")
@@ -105,27 +104,34 @@ def main():
         pseudo_labels = torch.from_numpy(np.load(qury_path))
     else:
         agent = QwenAgent()
-        anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
+        caption_path = os.path.join(p['agent_dir'], 'anchor_caption.txt')
+        if os.path.exists(caption_path):
+            with open(caption_path, "r", encoding="utf-8") as f:
+                anchor_captions = [line.strip() for line in f if line.strip()]
+            print("Anchor_captions already exists！！！")
+        else:
+            anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
         pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
         np.save(qury_path, pseudo_labels.cpu().numpy())
+        agent.release()
 
-    # # groud truth or pseudo label
-    # targets = torch.tensor(train_dataset.dataset.targets)
-    # targets[query_matrix] = pseudo_labels
-    # train_dataset.dataset.targets = targets.tolist()
-    # query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
+    # groud truth or pseudo label
+    targets = torch.tensor(train_dataset.dataset.targets)
+    targets[query_matrix] = pseudo_labels
+    train_dataset.dataset.targets = targets.tolist()
+    query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
 
     # Step3: fine-tuning DC model
     print('Starting main loop', 'blue')
     for epoch in range(start_epoch, p['max_epochs']):
         print('Epoch %d/%d' % (epoch + 1, p['max_epochs']))
+
         # Train
         print('Train ...')
 
         prototypes = cal_prototypes(model, train_dataset, anchor_idx)
-        prototypes = prototypes.cuda()
 
-        agent_train(train_dataloader, model, criterion, optimizer, epoch, query_matrix, prototypes)
+        agent_train(train_dataloader, model, criterion, optimizer, epoch, query_matrix, prototypes=None)
 
         print('Make prediction on validation set ...')
         predictions = get_predictions(p, val_dataloader, model)
@@ -133,11 +139,10 @@ def main():
                                               title=p['cluster_eval']['plot_title'],
                                               compute_confusion_matrix=False)
         print('CDC-Clu ', clustering_stats)
-        # predictions = get_predictions(p, val_dataloader, model, cali_mlp = cali_mlp)
-        # clustering_stats = calibration_evaluate(p, p['cdc_dir'], epoch, 0, predictions,
-        #                                       title=p['cluster_eval']['plot_title'],
-        #                                       compute_confusion_matrix=False)
-        # print('CDC-Cal ', clustering_stats)
+
+        if epoch + 1 == p['max_epochs']:
+            predictions, features_aft = get_predictions(p, base_dataloader, model, return_features=True)
+            # tsne_plot(features_aft, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
 
 
 if __name__ == "__main__":

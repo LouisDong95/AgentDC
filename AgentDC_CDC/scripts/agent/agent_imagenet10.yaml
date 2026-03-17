@@ -23,12 +23,13 @@ data:
   split: 'train'
 optimizer:
   name: "adam"
-  batch_size: 256
+  batch_size: 512
   sub_batch_size: 125
   lr: 0.0001
   elr: 0.00005
   kwargs:
-    weight_decay: 0.000
+    lr: 0.0001
+    weight_decay: 0.0001
 scheduler:
   name: constant
 max_epochs: 10
@@ -57,3 +58,7 @@ augmentation_val:
   normalize:
     mean: [0.485, 0.456, 0.406]
     std: [0.229, 0.224, 0.225]
+
+# EMA
+use_ema: True
+ema_alpha: 0.999

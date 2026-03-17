@@ -56,9 +56,10 @@ class QwenAgent():
             )
             captions += output_text
 
-        with open(os.path.join(save_dir, 'anchor_caption.txt'), 'w') as f:
-            for cap in captions:
-                f.write(cap + "\n")
+        if save_dir is not None:
+            with open(os.path.join(save_dir, 'anchor_caption.txt'), 'w') as f:
+                for cap in captions:
+                    f.write(cap + "\n")
         print("Anchor_captions generated successfully！！！")
         return captions
 
