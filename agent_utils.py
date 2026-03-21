@@ -132,6 +132,7 @@ def _hungarian_match(flat_preds, flat_targets, preds_k, targets_k):
 
 
 def save_images(dataset, indices, save_dir, anc=None):
+    idx_to_class = {v: k for k, v in dataset.class_to_idx.items()}
     # 获取图片数据
     if isinstance(indices, list):
         images = [dataset.get_image(idx) for idx in indices]
@@ -139,8 +140,7 @@ def save_images(dataset, indices, save_dir, anc=None):
         images = [dataset.get_image(indices)]
 
     # 统一转换为 PIL Image 对象
-    pil_images = []
-    for img in images:
+    for i, (idx, img) in enumerate(zip(indices, images)):
         if isinstance(img, np.ndarray):
             # 针对你之前的报错，这里强制转换类型和检查维度
             if img.dtype != np.uint8:
@@ -156,17 +156,15 @@ def save_images(dataset, indices, save_dir, anc=None):
 
         # --- 核心修改：统一缩放到 224x224 ---
         img_obj = img_obj.resize((224, 224), Image.LANCZOS)
-        pil_images.append(img_obj)
+        _, class_id = dataset.samples[idx]
+        class_name = idx_to_class[class_id]
 
-    # 保存逻辑
-    if anc is not None:
-        save_path = os.path.join(save_dir, f"anchor{anc}")
-    else:
-        save_path = os.path.join(save_dir, "query")
-
-    os.makedirs(save_path, exist_ok=True)
-
-    for i, img in enumerate(pil_images):
-        img.save(os.path.join(save_path, f"{i}.png"))
-
-    return pil_images
+        # 保存逻辑
+        if anc is not None:
+            save_path = os.path.join(save_dir, f"anchor_{class_name}")
+            os.makedirs(save_path, exist_ok=True)
+            img_obj.save(os.path.join(save_path, f"{i}.JPEG"), quality=70, optimize=True, progressive=True)
+        else:
+            save_path = os.path.join(save_dir, "query")
+            os.makedirs(save_path, exist_ok=True)
+            img_obj.save(os.path.join(save_path, f"{i}_{class_name}.JPEG"), quality=70, optimize=True, progressive=True)

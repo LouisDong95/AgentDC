@@ -11,4 +11,3 @@ python AgentDC_CDC/agent_train.py --config_env AgentDC_CDC/scripts/cdc/env.yaml 
 python AgentDC_CDC/agent_train.py --config_env AgentDC_CDC/scripts/cdc/env.yaml --config_exp AgentDC_CDC/scripts/agent/agent_stl10.yaml
 python AgentDC_CDC/agent_train.py --config_env AgentDC_CDC/scripts/cdc/env.yaml --config_exp AgentDC_CDC/scripts/agent/agent_imagenet10.yaml
 python AgentDC_CDC/agent_train.py --config_env AgentDC_CDC/scripts/cdc/env.yaml --config_exp AgentDC_CDC/scripts/agent/agent_imagenetdogs.yaml
-python AgentDC_CDC/agent_train.py --config_env AgentDC_CDC/scripts/cdc/env.yaml --config_exp AgentDC_CDC/scripts/agent/agent_tinyimagenet.yaml

@@ -324,8 +324,8 @@ def hungarian_evaluate(cfg: object, path: object, epoch: object, subhead_index: 
     #         'ACC Top-5': round(top5*100, 6),
     #     })
 
-    return {'NMI': round(nmi*100,6),'ACC': round(acc*100,6),
-            'ARI': round(ari*100,6), 'ECE': round(ece*100,6), 'CONF': round(conf*100,6),
+    return {'NMI': round(nmi*100,2),'ACC': round(acc*100,2),
+            'ARI': round(ari*100,2), 'ECE': round(ece*100,6), 'CONF': round(conf*100,6),
             'IMBRATO': round(imb_ratio, 6),
             'ACC Top-5': round(top5*100,6),'hungarian_match': match}
 

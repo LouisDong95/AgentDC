@@ -34,12 +34,12 @@ parser.add_argument("--agent_model", type=str, default='./models/Qwen3-VL-8B-Ins
 parser.add_argument("--qury_percentage", type=float, default=0.1)
 args = parser.parse_args()
 
-def main(qury_percentage):
+def main():
     # Retrieve config file
     p = create_config(args.config_env, args.config_exp)
     print(colored(p, 'red'))
     p['agent_model'] = args.agent_model
-    p['qury_percentage'] = qury_percentage
+    p['qury_percentage'] = args.qury_percentage
 
     # Transforms
     strong_transforms = get_train_transformations(p)
@@ -97,10 +97,10 @@ def main(qury_percentage):
 
     # Step 1: get anchors & query_samples
     predictions, features_bef = get_predictions(p, base_dataloader, model, True)
-    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, False)
-    query_idx = torch.where(query_matrix)[0].tolist()
+    mask_all, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True)
+    query_idx = torch.where(mask_all)[0]
     # tsne_plot(features_bef, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
-    print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
+    print(f"The total number of samples is: {len(mask_all)}.\nThe number of query samples is: {len(query_idx)}.")
 
     # # Step 2: pseudo_label from AgentDC
     # qury_path = os.path.join(p['agent_dir'], f"pseudo_labels_{p['qury_percentage']}.npy")
@@ -120,16 +120,16 @@ def main(qury_percentage):
     #     agent.release()
 
     query_acc = {'query_bef': 0, 'query_aft':0}
-    # agent = QwenAgent(model_path=p['agent_model'])
-    # anchor_captions = agent.caption_image(base_dataset, anchor_idx, None)
-    # pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
-    # agent.release()
-    #
-    # # groud truth or pseudo label
-    # targets = torch.tensor(train_dataset.dataset.targets)
-    # targets[query_matrix] = pseudo_labels
-    # train_dataset.dataset.targets = targets.tolist()
-    # query_matrix, query_acc = statistics(query_matrix, query_target, query_pre, pseudo_labels)
+    agent = QwenAgent(model_path=p['agent_model'])
+    anchor_captions = agent.caption_image(base_dataset, anchor_idx, None)
+    pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
+    agent.release()
+
+    # groud truth or pseudo label
+    targets = torch.tensor(train_dataset.dataset.targets)
+    targets[mask_all] = pseudo_labels
+    train_dataset.dataset.targets = targets.tolist()
+    mask_all, query_acc = statistics(mask_all, query_target, query_pre, pseudo_labels)
 
     # Step3: fine-tuning DC model
     best_nmi = 0
@@ -144,10 +144,7 @@ def main(qury_percentage):
 
         # Perform self-labeling
         print('Train ...')
-
-        # prototypes = cal_prototypes(model, train_dataset, anchor_idx)
-
-        agent_train(train_dataloader, model, criterion, optimizer, epoch, query_matrix, prototypes=None, ema=ema)
+        agent_train(train_dataloader, model, criterion, optimizer, epoch, mask_all, ema=ema)
 
         # Evaluate (To monitor progress - Not for validation)
         print('Evaluate ...')
@@ -169,7 +166,5 @@ def main(qury_percentage):
     df.to_csv(result_path, mode='a', index=False, header=not file_exists)
     print(f"Stats saved to {result_path}")
 
-
 if __name__ == "__main__":
-    for qury_percentage in [0.1, 0.2, 0.3, 0.4, 0.5]:
-        main(qury_percentage)
+    main()

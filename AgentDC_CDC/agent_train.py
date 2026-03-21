@@ -29,15 +29,18 @@ from agent_utils import get_idx, statistics, cal_prototypes
 from agent_loss import AgentLoss
 from agent_qwen import QwenAgent
 from exp.tools import tsne_plot
+import pandas as pd
 
 FLAGS = argparse.ArgumentParser(description='CDC Model')
 FLAGS.add_argument('--config_env', help='Location of path config file')
 FLAGS.add_argument('--config_exp', help='Location of experiments config file')
+FLAGS.add_argument("--agent_model", type=str, default='./models/Qwen3-VL-8B-Instruct')
 FLAGS.add_argument("--qury_percentage", type=float, default=0.1)
 
 def main():
     args = FLAGS.parse_args()
     p = parse_cfg(args.config_env, args.config_exp)
+    p['agent_model'] = args.agent_model
     p['qury_percentage'] = args.qury_percentage
 
     # Data
@@ -93,45 +96,49 @@ def main():
 
     # Step 1: get anchors & query_samples
     predictions, features_bef = get_predictions(p, base_dataloader, model, True)
-    query_matrix, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True)
-    query_idx = torch.where(query_matrix)[0].tolist()
-    # tsne_plot(features_bef, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
-    # print(f"The total number of samples is: {len(query_matrix)}.\nThe number of query samples is: {len(query_idx)}.")
+    mask_all, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True)
+    query_idx = torch.where(mask_all)[0]
+    tsne_plot(features_bef, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.svg")
+    print(f"The total number of samples is: {len(mask_all)}.\nThe number of query samples is: {len(query_idx)}.")
 
-    # Step 2: pseudo_label from AgentDC
-    qury_path = os.path.join(p['agent_dir'], f"pseudo_labels_{p['qury_percentage']}.npy")
-    if os.path.exists(qury_path):
-        pseudo_labels = torch.from_numpy(np.load(qury_path))
-    else:
-        agent = QwenAgent()
-        caption_path = os.path.join(p['agent_dir'], 'anchor_caption.txt')
-        if os.path.exists(caption_path):
-            with open(caption_path, "r", encoding="utf-8") as f:
-                anchor_captions = [line.strip() for line in f if line.strip()]
-            print("Anchor_captions already exists！！！")
-        else:
-            anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
-        pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
-        np.save(qury_path, pseudo_labels.cpu().numpy())
-        agent.release()
+    # # Step 2: pseudo_label from AgentDC
+    # qury_path = os.path.join(p['agent_dir'], f"pseudo_labels_{p['qury_percentage']}.npy")
+    # if os.path.exists(qury_path):
+    #     pseudo_labels = torch.from_numpy(np.load(qury_path))
+    # else:
+    #     agent = QwenAgent(model_path=p['agent_model'])
+    #     caption_path = os.path.join(p['agent_dir'], 'anchor_caption.txt')
+    #     if os.path.exists(caption_path):
+    #         with open(caption_path, "r", encoding="utf-8") as f:
+    #             anchor_captions = [line.strip() for line in f if line.strip()]
+    #         print("Anchor_captions already exists！！！")
+    #     else:
+    #         anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
+    #     pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
+    #     np.save(qury_path, pseudo_labels.cpu().numpy())
+    #     agent.release()
+
+    query_acc = {'query_bef': 0, 'query_aft':0}
+    agent = QwenAgent(model_path=p['agent_model'])
+    anchor_captions = agent.caption_image(base_dataset, anchor_idx, None)
+    pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
+    agent.release()
 
     # groud truth or pseudo label
     targets = torch.tensor(train_dataset.dataset.targets)
-    targets[query_matrix] = pseudo_labels
+    targets[mask_all] = pseudo_labels
     train_dataset.dataset.targets = targets.tolist()
-    query_matrix = statistics(query_matrix, query_target, query_pre, pseudo_labels)
+    mask_all, query_acc = statistics(mask_all, query_target, query_pre, pseudo_labels)
 
     # Step3: fine-tuning DC model
+    best_nmi = 0
     print('Starting main loop', 'blue')
     for epoch in range(start_epoch, p['max_epochs']):
         print('Epoch %d/%d' % (epoch + 1, p['max_epochs']))
 
         # Train
         print('Train ...')
-
-        prototypes = cal_prototypes(model, train_dataset, anchor_idx)
-
-        agent_train(train_dataloader, model, criterion, optimizer, epoch, query_matrix, prototypes=None)
+        agent_train(train_dataloader, model, criterion, optimizer, epoch, mask_all)
 
         print('Make prediction on validation set ...')
         predictions = get_predictions(p, val_dataloader, model)
@@ -139,11 +146,20 @@ def main():
                                               title=p['cluster_eval']['plot_title'],
                                               compute_confusion_matrix=False)
         print('CDC-Clu ', clustering_stats)
+        if clustering_stats['NMI'] > best_nmi:
+            best_nmi = clustering_stats['NMI']
+            best_stats = clustering_stats
 
-        if epoch + 1 == p['max_epochs']:
-            predictions, features_aft = get_predictions(p, base_dataloader, model, return_features=True)
+        # if epoch + 1 == p['max_epochs']:
+        #     predictions, features_aft = get_predictions(p, base_dataloader, model, return_features=True)
             # tsne_plot(features_aft, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
 
+    selected_metrics = {k: best_stats[k] for k in ['NMI', 'ACC', 'ARI']} | query_acc
+    result_path = os.path.join(p['agent_dir'],'results.csv')
+    file_exists = os.path.isfile(result_path)
+    df = pd.DataFrame([selected_metrics])
+    df.to_csv(result_path, mode='a', index=False, header=not file_exists)
+    print(f"Stats saved to {result_path}")
 
 if __name__ == "__main__":
     seed = 1024

@@ -43,8 +43,6 @@ def tsne_plot(embeddings, labels, anchor_idx_list, query_idx, file_path='./'):
     ax = plt.gca()
     ax.axis('off')
 
-    # 如果类别太多，图例可能会很乱，可以选一部分显示
-    # plt.legend(loc='best', markerscale=0.6, ncol=2)
 
-    plt.savefig(file_path, format='pdf', bbox_inches='tight', pad_inches=0.1, dpi=100)
+    plt.savefig(file_path, format='svg', bbox_inches='tight', pad_inches=0.1, dpi=100)
     plt.close()
