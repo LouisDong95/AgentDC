@@ -28,6 +28,7 @@ sys.path.append(parent_dir)
 from agent_utils import get_idx, statistics, cal_prototypes
 from agent_loss import AgentLoss
 from agent_qwen import QwenAgent
+from agent_llava import LLaVAAgent
 from exp.tools import tsne_plot
 import pandas as pd
 
@@ -35,13 +36,17 @@ FLAGS = argparse.ArgumentParser(description='CDC Model')
 FLAGS.add_argument('--config_env', help='Location of path config file')
 FLAGS.add_argument('--config_exp', help='Location of experiments config file')
 FLAGS.add_argument("--agent_model", type=str, default='./models/Qwen3-VL-8B-Instruct')
+FLAGS.add_argument("--agent_backend", type=str, default='qwen', choices=['qwen', 'llava'])
 FLAGS.add_argument("--qury_percentage", type=float, default=0.1)
+FLAGS.add_argument("--sampling_strategy", type=str, default='entropy', choices=['entropy', 'random'])
 
 def main():
     args = FLAGS.parse_args()
     p = parse_cfg(args.config_env, args.config_exp)
     p['agent_model'] = args.agent_model
+    p['agent_backend'] = args.agent_backend
     p['qury_percentage'] = args.qury_percentage
+    p['sampling_strategy'] = args.sampling_strategy
 
     # Data
     print('Get dataset and dataloaders')
@@ -96,33 +101,38 @@ def main():
 
     # Step 1: get anchors & query_samples
     predictions, features_bef = get_predictions(p, base_dataloader, model, True)
-    mask_all, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True)
+    mask_all, query_pre, query_target, anchor_idx = get_idx(predictions[0], features_bef, base_dataset, train_dataset, p, True, strategy=p['sampling_strategy'])
     query_idx = torch.where(mask_all)[0]
     tsne_plot(features_bef, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.svg")
     print(f"The total number of samples is: {len(mask_all)}.\nThe number of query samples is: {len(query_idx)}.")
 
     # # Step 2: pseudo_label from AgentDC
-    # qury_path = os.path.join(p['agent_dir'], f"pseudo_labels_{p['qury_percentage']}.npy")
-    # if os.path.exists(qury_path):
-    #     pseudo_labels = torch.from_numpy(np.load(qury_path))
-    # else:
-    #     agent = QwenAgent(model_path=p['agent_model'])
-    #     caption_path = os.path.join(p['agent_dir'], 'anchor_caption.txt')
-    #     if os.path.exists(caption_path):
-    #         with open(caption_path, "r", encoding="utf-8") as f:
-    #             anchor_captions = [line.strip() for line in f if line.strip()]
-    #         print("Anchor_captions already exists！！！")
-    #     else:
-    #         anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
-    #     pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
-    #     np.save(qury_path, pseudo_labels.cpu().numpy())
-    #     agent.release()
-
     query_acc = {'query_bef': 0, 'query_aft':0}
-    agent = QwenAgent(model_path=p['agent_model'])
-    anchor_captions = agent.caption_image(base_dataset, anchor_idx, None)
-    pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
-    agent.release()
+    if p['sampling_strategy'] == 'random':
+        # Reuse cached pseudo-labels from max-ratio run; only call VLM when cache is missing.
+        pseudo_cache = os.path.join(p['agent_dir'], 'random_pseudo_labels_max.npy')
+        caption_path = os.path.join(p['agent_dir'], 'anchor_caption.txt')
+        if os.path.exists(pseudo_cache):
+            k = len(query_idx)
+            pseudo_labels = torch.from_numpy(np.load(pseudo_cache))[:k]
+            print(f'[random] Loaded pseudo-labels from cache, using first {k}.')
+        else:
+            agent = LLaVAAgent(model_path=p['agent_model']) if p['agent_backend'] == 'llava' else QwenAgent(model_path=p['agent_model'])
+            if os.path.exists(caption_path):
+                with open(caption_path, 'r', encoding='utf-8') as f:
+                    anchor_captions = [l.strip() for l in f if l.strip()]
+            else:
+                anchor_captions = agent.caption_image(base_dataset, anchor_idx, p['agent_dir'])
+            pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions,
+                                                         allow_negative=False)
+            agent.release()
+            np.save(pseudo_cache, pseudo_labels.cpu().numpy())
+            print(f'[random] Saved {len(query_idx)} pseudo-labels to cache.')
+    else:
+        agent = LLaVAAgent(model_path=p['agent_model']) if p['agent_backend'] == 'llava' else QwenAgent(model_path=p['agent_model'])
+        anchor_captions = agent.caption_image(base_dataset, anchor_idx, None)
+        pseudo_labels = agent.match_query_to_anchors(base_dataset, query_idx, anchor_captions)
+        agent.release()
 
     # groud truth or pseudo label
     targets = torch.tensor(train_dataset.dataset.targets)
@@ -154,8 +164,15 @@ def main():
         #     predictions, features_aft = get_predictions(p, base_dataloader, model, return_features=True)
             # tsne_plot(features_aft, predictions[0]['targets'], anchor_idx, query_idx, p['agent_dir']+f"/{p['data']['dataset']}_agent_bef.pdf")
 
-    selected_metrics = {k: best_stats[k] for k in ['NMI', 'ACC', 'ARI']} | query_acc
-    result_path = os.path.join(p['agent_dir'],'results.csv')
+    if p['sampling_strategy'] == 'random':
+        result_file = 'results_random.csv'
+    elif p['agent_backend'] == 'llava':
+        result_file = 'results_llava.csv'
+    else:
+        result_file = 'results.csv'
+    selected_metrics = {'qury_percentage': p['qury_percentage']} | \
+                       {k: best_stats[k] for k in ['NMI', 'ACC', 'ARI']} | query_acc
+    result_path = os.path.join(p['agent_dir'], result_file)
     file_exists = os.path.isfile(result_path)
     df = pd.DataFrame([selected_metrics])
     df.to_csv(result_path, mode='a', index=False, header=not file_exists)

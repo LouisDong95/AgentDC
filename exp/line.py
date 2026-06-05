@@ -1,56 +1,102 @@
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import numpy as np
+import pandas as pd
+import os
 
-# 设置全局字体大小
-plt.rcParams.update({'font.size': 15})  # 设置全局字体大小
+plt.rcParams.update({'font.size': 15})
 
-metrics = 'imagenetdogs'
-x = [0, 0.05, 0.1, 0.2, 0.3, 0.4]
-scan_sup = np.array([52.7,63.04,67.7,70.32,69.59,70.3])/100
-Agent_scan_2b = np.array([52.7,65.16,67.71,69.04,69.94,69.9])/100
 
-cdc_sup = np.array([79.4,79.568598,80.887607,81.942115,82.238646,82.91])/100
-Agent_cdc_2b = np.array([79.4,78.203414,82.253006,82.347676,82.515794,82.45])/100
+def load_random_nmi(csv_path, ratios):
+    """Read results_random.csv and align NMI values to the given ratio list."""
+    if not os.path.exists(csv_path):
+        return np.full(len(ratios), np.nan)
+    df = pd.read_csv(csv_path)
+    result = np.full(len(ratios), np.nan)
+    for i, r in enumerate(ratios):
+        row = df[np.isclose(df['qury_percentage'], r, atol=1e-6)]
+        if not row.empty:
+            result[i] = row.iloc[-1]['NMI']
+    return result
 
-# metrics = 'cifar10'
-# x = [0, 0.01, 0.02, 0.05,0.1, 0.2]
-# scan_sup = np.array([71.2,72.58,75.78,78.0,80.71,83.59])/100
-# Agent_scan_2b = np.array([71.2,72.43,74.97,76.9,77.99,81.8])/100
-# Agent_scan_8b = np.array([71.2,73.3,74.98,77.78,80.21,83.15])/100
-#
-# cdc_sup = np.array([88.4,83.73,82.51,87.508514,90.812836,92.97094])/100
-# Agent_cdc_2b = np.array([88.4,83.135372,84.040249,85.722246,87.850775,90.573979])/100
-# Agent_cdc_8b = np.array([88.4,84.670486,82.732687,85.643703,89.065791,89.867673])/100
 
-plt.figure(figsize=(7, 6))
-# 绘图
-# SCAN 家族 - 使用实线
-plt.plot(range(len(x)), scan_sup, color='#08306b', label='SCAN_sup', linestyle='-', linewidth=2)
-# plt.plot(range(len(x)), Agent_scan_8b, color='#2171b5', label='Agent_SCAN_8B', marker='o', markersize=4)
-plt.plot(range(len(x)), Agent_scan_2b, color='#6baed6', label='Agent_SCAN_2B', marker='s', markersize=4)
+def plot_dataset(x, scan_sup, Agent_scan, Random_scan,
+                 cdc_sup, Agent_cdc, Random_cdc,
+                 LLaVA_scan, LLaVA_cdc, name):
+    fig, ax = plt.subplots(figsize=(8, 6))
+    idx = list(range(len(x)))
 
-# CDC 家族 - 使用实线
-plt.plot(range(len(x)), cdc_sup, color='#7f0000', label='CDC_sup', linestyle='-', linewidth=2)
-# plt.plot(range(len(x)), Agent_cdc_8b, color='#d7301f', label='Agent_CDC_8B', marker='^', markersize=4)
-plt.plot(range(len(x)), Agent_cdc_2b, color='#fc8d59', label='Agent_CDC_2B', marker='v', markersize=4)
+    # SCAN family
+    ax.plot(idx, scan_sup,    color='#08306b', label='SCAN_sup',            linestyle='-',  linewidth=2)
+    ax.plot(idx, Agent_scan,  color='#6baed6', label='Agent_SCAN (Qwen)',   marker='s',     markersize=4)
+    ax.plot(idx, Random_scan, color='#9ecae1', label='Agent_SCAN (Rand)',   marker='s',     markersize=4,
+            linestyle='--')
+    ax.plot(idx, LLaVA_scan,  color='#2171b5', label='Agent_SCAN (LLaVA)', marker='^',     markersize=4,
+            linestyle='-.')
 
-# 设置主要刻度
-major_ticks = x  # 仅显示这些主要刻度
-plt.gca().xaxis.set_major_locator(ticker.FixedLocator(major_ticks))
-# 关闭次要刻度和次要网格线
-plt.gca().xaxis.set_minor_locator(ticker.NullLocator())  # 不显示次要刻度
-plt.grid(True, which='major', linestyle='--', linewidth=0.5)  # 仅显示主要网格线
+    # CDC family
+    ax.plot(idx, cdc_sup,     color='#7f0000', label='CDC_sup',             linestyle='-',  linewidth=2)
+    ax.plot(idx, Agent_cdc,   color='#fc8d59', label='Agent_CDC (Qwen)',    marker='v',     markersize=4)
+    ax.plot(idx, Random_cdc,  color='#fdbb84', label='Agent_CDC (Rand)',    marker='v',     markersize=4,
+            linestyle='--')
+    ax.plot(idx, LLaVA_cdc,   color='#d94801', label='Agent_CDC (LLaVA)',  marker='^',     markersize=4,
+            linestyle='-.')
 
-# # 添加图例
-plt.legend(ncol=2, loc='best', frameon=False)
+    ax.xaxis.set_major_locator(ticker.FixedLocator(idx))
+    ax.xaxis.set_minor_locator(ticker.NullLocator())
+    ax.grid(True, which='major', linestyle='--', linewidth=0.5)
+    ax.legend(ncol=2, loc='best', frameon=False)
+    ax.set_ylim(0.5, 1.0)
+    ax.set_xlabel(r"$\rho$")
+    ax.set_xticks(idx)
+    ax.set_xticklabels(x)
 
-# 添加标题和标签
-plt.ylim(0.5, 1.0)
-plt.xlabel(r"$\rho$")
-x_major_locator = plt.MultipleLocator(0.2)
-ax = plt.gca()
-ax.xaxis.set_major_locator(x_major_locator)
-plt.xticks(ticks=range(len(x)), labels=x)
+    out = f"./nmi_{name}.pdf"
+    fig.savefig(out, bbox_inches='tight', pad_inches=0.1, dpi=300)
+    plt.close(fig)
+    print(f"Saved {out}")
 
-plt.savefig(f"./nmi_{metrics}.pdf", bbox_inches='tight', pad_inches=0.1, dpi=300)
+
+# ── imagenetdogs ──────────────────────────────────────────────────────────────
+name_dogs = 'imagenetdogs'
+x_dogs      = [0, 0.05, 0.1, 0.2, 0.3, 0.4]
+ratios_dogs = [0.05, 0.1, 0.2, 0.3, 0.4]   # x[0]=0 is baseline (no labeling)
+
+scan_sup_dogs      = np.array([52.7, 63.0, 67.7, 70.3, 69.6, 70.3]) / 100
+Agent_scan_dogs    = np.array([52.7, 65.2, 67.7, 69.0, 70.0, 69.9]) / 100
+Random_scan_dogs   = np.array([52.7, 63.4, 65.0, 68.6, 69.9, 70.1]) / 100
+LLaVA_scan_dogs    = np.array([52.7, 58.5, 60.0, 64.5, 68.0, 68.6]) / 100
+
+cdc_sup_dogs       = np.array([79.4, 79.6, 80.9, 81.9, 82.2, 82.9]) / 100
+Agent_cdc_dogs     = np.array([79.4, 78.2, 82.3, 82.3, 82.5, 82.5]) / 100
+Random_cdc_dogs    = np.array([79.4, 78.9, 78.3, 80.7, 82.1, 83.2]) / 100
+LLaVA_cdc_dogs     = np.array([79.4, 73.6, 77.3, 83.2, 82.5, 83.1]) / 100
+
+plot_dataset(x_dogs,
+             scan_sup_dogs, Agent_scan_dogs, Random_scan_dogs,
+             cdc_sup_dogs,  Agent_cdc_dogs,  Random_cdc_dogs,
+             LLaVA_scan_dogs, LLaVA_cdc_dogs,
+             name_dogs)
+
+# ── cifar-10 ──────────────────────────────────────────────────────────────────
+name_c10 = 'cifar10'
+x_c10      = [0, 0.01, 0.02, 0.05, 0.1, 0.2]
+ratios_c10 = [0.01, 0.02, 0.05, 0.1, 0.2]
+
+scan_sup_c10      = np.array([71.2, 72.58, 75.78, 78.0,  80.71, 83.59]) / 100
+# Agent_scan_2b_c10 = np.array([71.2, 72.43, 74.97, 76.9,  77.99, 81.8 ]) / 100
+Agent_scan_8b_c10 = np.array([71.2, 73.3,  74.98, 77.78, 80.21, 83.15]) / 100
+Random_scan_c10   = np.array([71.2, 70.3, 70.9, 68.7, 67.6, 80.2]) / 100
+LLaVA_scan_c10    = np.array([71.2, 72.36, 73.42, 75.06, 76.65, 77.78]) / 100
+
+cdc_sup_c10       = np.array([88.4, 83.73, 82.51, 87.5, 90.8, 92.9 ]) / 100
+# Agent_cdc_2b_c10  = np.array([88.4, 83.135372, 84.040249, 85.722246, 87.850775, 90.573979]) / 100
+Agent_cdc_8b_c10  = np.array([88.4, 84.670486, 82.732687, 85.643703, 89.065791, 89.867673]) / 100
+Random_cdc_c10    = np.array([88.4, 80.0, 80.1, 83.5, 85.1, 86.8]) / 100
+LLaVA_cdc_c10     = np.array([88.4, 84.0, 83.85, 88.19, 90.81, 92.17]) / 100
+
+plot_dataset(x_c10,
+             scan_sup_c10, Agent_scan_8b_c10, Random_scan_c10,
+             cdc_sup_c10,  Agent_cdc_8b_c10,  Random_cdc_c10,
+             LLaVA_scan_c10, LLaVA_cdc_c10,
+             name_c10)

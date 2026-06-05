@@ -11,7 +11,11 @@ class QwenAgent():
             self,
             model_path = "./models/Qwen3-VL-8B-Instruct",
     ):
-        self.model = AutoModelForImageTextToText.from_pretrained(pretrained_model_name_or_path=model_path, dtype="auto",  device_map="auto")
+        self.model = AutoModelForImageTextToText.from_pretrained(
+            pretrained_model_name_or_path=model_path,
+            dtype=torch.bfloat16,
+            device_map="auto",
+        )
         self.processor = AutoProcessor.from_pretrained(pretrained_model_name_or_path=model_path)
         self.model.eval()
 
@@ -65,28 +69,43 @@ class QwenAgent():
 
 
     @torch.no_grad()
-    def match_query_to_anchors(self, dataset, query_idx, anchor_captions: list, max_new_tokens=2,):
+    def match_query_to_anchors(self, dataset, query_idx, anchor_captions: list,
+                               max_new_tokens=2, allow_negative=True, desc=None):
         """
-        Query image → choose best anchor caption
-        Returns: selected index
+        Query image → choose best anchor caption.
+        allow_negative=True : model may output -1 for uncertain samples (original behaviour).
+        allow_negative=False: model must pick from [0, K-1]; output is clamped to that range.
+        Returns: tensor of predicted indices.
         """
         print('In the process of querying edge samples...')
+        K = len(anchor_captions)
         options = "\n".join(
             [f"{i}. {cap}" for i, cap in enumerate(anchor_captions)]
         )
 
-        prompt = (
-            "You are given an image and several candidate descriptions.\n"
-            "Each description corresponds to a visual category.\n"
-            "If none of the descriptions match the image, return -1.\n"
-            "Otherwise, return the index of the best matching description.\n\n"
-            f"{options}\n\n"
-            "Which description best matches the image?\n"
-            "Answer with a single integer only."
-        )
+        if allow_negative:
+            prompt = (
+                "You are given an image and several candidate descriptions.\n"
+                "Each description corresponds to a visual category.\n"
+                "If none of the descriptions match the image, return -1.\n"
+                "Otherwise, return the index of the best matching description.\n\n"
+                f"{options}\n\n"
+                "Which description best matches the image?\n"
+                "Answer with a single integer only."
+            )
+        else:
+            prompt = (
+                "You are given an image and several candidate descriptions.\n"
+                "Each description corresponds to a visual category.\n"
+                "Return the index of the best matching description.\n\n"
+                f"{options}\n\n"
+                "Which description best matches the image?\n"
+                f"Answer with a single integer from 0 to {K - 1} only."
+            )
 
+        tqdm_desc = desc if desc else 'querying'
         pesudo_labels = []
-        for i in tqdm(query_idx):
+        for i in tqdm(query_idx, desc=tqdm_desc, total=len(query_idx), unit='img'):
             img = load_images(dataset, i)
             messages = [
                 {
@@ -118,13 +137,19 @@ class QwenAgent():
                 generated_ids_trimmed, skip_special_tokens=True, clean_up_tokenization_spaces=False
             )
 
-            pesudo_labels.append(int(output_text[0]))
+            if allow_negative:
+                pesudo_labels.append(int(output_text[0]))
+            else:
+                import re
+                nums = re.findall(r'-?\d+', output_text[0])
+                pred = int(nums[0]) if nums else 0
+                pred = max(0, min(pred, K - 1))
+                pesudo_labels.append(pred)
+
         print("query match successfully！！！")
         return torch.tensor(pesudo_labels)
 
     def release(self):
-        if hasattr(self, 'model'):
-            self.model.cpu()
         del self.model
         del self.processor
         import gc

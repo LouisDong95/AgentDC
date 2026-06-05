@@ -28,8 +28,12 @@ def select_center_anchors(features, prob, topk=10):
 
     return anchors
 
-def get_idx(predictions, features, base_dataset, train_dataset, cfg, save=False):
-    query_matrix, query_show = cal_entropy(predictions['probabilities'], cfg['qury_percentage'])
+def get_idx(predictions, features, base_dataset, train_dataset, cfg, save=False, strategy='entropy'):
+    if strategy == 'random':
+        pool_path = os.path.join(cfg['agent_dir'], 'random_indices_pool.npy')
+        query_matrix, query_show = cal_random(predictions['probabilities'], cfg['qury_percentage'], pool_path=pool_path)
+    else:
+        query_matrix, query_show = cal_entropy(predictions['probabilities'], cfg['qury_percentage'])
     query_pre = predictions['predictions'][query_matrix]
 
     mapping_labels = matching(predictions['targets'], predictions['predictions']).detach().cpu()
@@ -84,6 +88,29 @@ def cal_prototypes(model, dataset, anchor_idx):
     return prototypes.cuda().detach()
 
 
+def cal_random(probs, top_percent=0.1, pool_path=None):
+    """Random sampling with optional nested-subset support.
+
+    pool_path: path to .npy storing the full shuffled index order.
+      - First call (max ratio): generates the order and saves it.
+      - Subsequent calls (lower ratios): loads the order and takes first k,
+        guaranteeing that smaller sets are strict subsets of larger ones.
+    """
+    num = probs.size(0)
+    k = max(1, int(num * top_percent))
+    if pool_path and os.path.exists(pool_path):
+        all_indices = torch.from_numpy(np.load(pool_path))
+    else:
+        all_indices = torch.randperm(num)
+        if pool_path:
+            np.save(pool_path, all_indices.numpy())
+    indices = all_indices[:k]
+    idx = torch.zeros(num, dtype=torch.bool)
+    idx[indices] = True
+    indices_show = indices[:min(100, k)]
+    return idx, indices_show
+
+
 def cal_entropy(probs, top_percent=0.1, eps=1e-8):
     entropy = -torch.sum(probs * torch.log(probs + eps), dim=1)
     num = entropy.size(0)
@@ -132,7 +159,13 @@ def _hungarian_match(flat_preds, flat_targets, preds_k, targets_k):
 
 
 def save_images(dataset, indices, save_dir, anc=None):
-    idx_to_class = {v: k for k, v in dataset.class_to_idx.items()}
+    # ImageFolder-style datasets have class_to_idx; ImageNetSubset has only classes list
+    if hasattr(dataset, 'class_to_idx'):
+        idx_to_class = {v: k for k, v in dataset.class_to_idx.items()}
+    elif hasattr(dataset, 'classes'):
+        idx_to_class = {i: c for i, c in enumerate(dataset.classes)}
+    else:
+        idx_to_class = {}
     # 获取图片数据
     if isinstance(indices, list):
         images = [dataset.get_image(idx) for idx in indices]
@@ -156,8 +189,13 @@ def save_images(dataset, indices, save_dir, anc=None):
 
         # --- 核心修改：统一缩放到 224x224 ---
         img_obj = img_obj.resize((224, 224), Image.LANCZOS)
-        _, class_id = dataset.samples[idx]
-        class_name = idx_to_class[class_id]
+        if hasattr(dataset, 'samples'):
+            _, class_id = dataset.samples[idx]
+        elif hasattr(dataset, 'imgs'):          # ImageNetSubset
+            _, class_id = dataset.imgs[idx]
+        else:
+            class_id = dataset.targets[idx]
+        class_name = idx_to_class.get(class_id, str(class_id))
 
         # 保存逻辑
         if anc is not None:

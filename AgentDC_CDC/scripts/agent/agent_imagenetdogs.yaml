@@ -23,7 +23,7 @@ data:
   split: 'train'
 optimizer:
   name: "adam"
-  batch_size: 512
+  batch_size: 256
   sub_batch_size: 125
   lr: 0.0001
   elr: 0.00005
@@ -32,7 +32,7 @@ optimizer:
     weight_decay: 0.000
 scheduler:
   name: constant
-max_epochs: 10
+max_epochs: 5
 cluster_eval:
   plot_freq: 10
   plot_title: 'CDC'

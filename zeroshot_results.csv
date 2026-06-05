@@ -1,0 +1,6 @@
+dataset,ACC,NMI,ARI,n_test,embed_model
+cifar10,85.0,73.72,69.69,10000,Qwen3-VL-Embedding-8B
+cifar20,43.26,39.76,17.62,10000,Qwen3-VL-Embedding-8B
+stl10,94.1,88.63,87.7,8000,Qwen3-VL-Embedding-8B
+imagenetdogs,87.73,84.64,77.41,750,Qwen3-VL-Embedding-8B
+imagenet10,89.6,92.46,85.97,500,Qwen3-VL-Embedding-8B

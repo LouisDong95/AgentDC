@@ -3,3 +3,5 @@ __pycache__
 AgentDC_SCAN/results
 AgentDC_CDC/results
 models/
+.claude
+.vscode

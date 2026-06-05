@@ -42,14 +42,14 @@ transformation_kwargs:
       std: [0.229, 0.224, 0.225]
 
 # Hyperparameters
-epochs: 10
+epochs: 5
 optimizer: sgd
 optimizer_kwargs:
    lr: 0.03
    weight_decay: 0.0
    nesterov: False
    momentum: 0.9
-batch_size: 256
+batch_size: 128
 num_workers: 16
 
 # Scheduler
